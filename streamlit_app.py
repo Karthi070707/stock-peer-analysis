@@ -1,9 +1,3 @@
-# -*- coding: utf-8 -*-
-# Copyright 2024-2025 Streamlit Inc.
-#
-# Licensed under the Apache License, Version 2.0 (the "License");
-# ...
-
 import streamlit as st
 import yfinance as yf
 import pandas as pd
@@ -13,6 +7,9 @@ import seaborn as sns
 import matplotlib.pyplot as plt
 from io import StringIO
 from datetime import datetime
+import os
+
+st.write("RUNNING FROM:", os.path.abspath(__file__))
 
 st.set_page_config(
     page_title="Stock analysis dashboard",
@@ -32,20 +29,65 @@ cols = st.columns([1, 3])
 # Will declare right cell later to avoid showing it when no data.
 
 STOCKS = [
-    "AAPL", "ABBV", "ACN", "ADBE", "ADP", "AMD", "AMGN", "AMT", "AMZN", "APD",
-    "AVGO", "AXP", "BA", "BK", "BKNG", "BMY", "BRK.B", "BSX", "C", "CAT", "CI",
-    "CL", "CMCSA", "COST", "CRM", "CSCO", "CVX", "DE", "DHR", "DIS", "DUK",
-    "ELV", "EOG", "EQR", "FDX", "GD", "GE", "GILD", "GOOG", "GOOGL", "HD",
-    "HON", "HUM", "IBM", "ICE", "INTC", "ISRG", "JNJ", "JPM", "KO", "LIN",
-    "LLY", "LMT", "LOW", "MA", "MCD", "MDLZ", "META", "MMC", "MO", "MRK",
-    "MSFT", "NEE", "NFLX", "NKE", "NOW", "NVDA", "ORCL", "PEP", "PFE", "PG",
-    "PLD", "PM", "PSA", "REGN", "RTX", "SBUX", "SCHW", "SLB", "SO", "SPGI",
-    "T", "TJX", "TMO", "TSLA", "TXN", "UNH", "UNP", "UPS", "V", "VZ", "WFC",
-    "WM", "WMT", "XOM",
+    "RELIANCE.NS",
+    "TCS.NS",
+    "INFY.NS",
+    "HDFCBANK.NS",
+    "ICICIBANK.NS",
+    "SBIN.NS",
+    "LT.NS",
+    "ITC.NS",
+    "BHARTIARTL.NS",
+    "HINDUNILVR.NS",
+    "KOTAKBANK.NS",
+    "AXISBANK.NS",
+    "ASIANPAINT.NS",
+    "MARUTI.NS",
+    "SUNPHARMA.NS",
+    "ULTRACEMCO.NS",
+    "BAJFINANCE.NS",
+    "NTPC.NS",
+    "POWERGRID.NS",
+    "TITAN.NS",
+    "NESTLEIND.NS",
+    "HCLTECH.NS",
+    "WIPRO.NS",
+    "TECHM.NS",
+    "ONGC.NS",
+    "COALINDIA.NS",
+    "TATAMOTORS.NS",
+    "TATASTEEL.NS",
+    "JSWSTEEL.NS",
+    "ADANIENT.NS",
+    "ADANIPORTS.NS",
+    "BAJAJFINSV.NS",
+    "BAJAJ-AUTO.NS",
+    "DRREDDY.NS",
+    "EICHERMOT.NS",
+    "GRASIM.NS",
+    "HDFCLIFE.NS",
+    "HEROMOTOCO.NS",
+    "INDUSINDBK.NS",
+    "CIPLA.NS",
+    "DIVISLAB.NS",
+    "BPCL.NS",
+    "BRITANNIA.NS",
+    "APOLLOHOSP.NS",
+    "SHRIRAMFIN.NS",
+    "SBILIFE.NS",
+    "TATACONSUM.NS",
+    "UPL.NS",
+    "VEDL.NS",
+    "PIDILITIND.NS"
 ]
 
-DEFAULT_STOCKS = ["AAPL", "MSFT", "GOOGL", "NVDA", "AMZN", "TSLA", "META"]
-
+DEFAULT_STOCKS = ["RELIANCE.NS",
+    "TCS.NS",
+    "INFY.NS",
+    "HDFCBANK.NS",
+    "ICICIBANK.NS",
+    "SBIN.NS",
+    "LT.NS"]
 
 def stocks_to_str(stocks):
     return ",".join(stocks)
@@ -56,13 +98,6 @@ if "tickers_input" not in st.session_state:
         "stocks", stocks_to_str(DEFAULT_STOCKS)
     ).split(",")
 
-
-# Callback to update query param when input changes
-def update_query_param():
-    if st.session_state.tickers_input:
-        st.query_params["stocks"] = stocks_to_str(st.session_state.tickers_input)
-    else:
-        st.query_params.pop("stocks", None)
 
 
 top_left_cell = cols[0].container(
@@ -78,6 +113,7 @@ with top_left_cell:
         placeholder="Choose stocks to compare. Example: NVDA",
         accept_new_options=True,
     )
+
 
 
 # Time horizon selector
@@ -197,7 +233,6 @@ def load_data(tickers_list, period_code):
     return close
 
 
-# Load the data
 try:
     data = load_data(tickers, horizon_map[horizon])
 except yf.exceptions.YFRateLimitError:
@@ -207,6 +242,13 @@ except yf.exceptions.YFRateLimitError:
 except Exception as e:
     st.error(f"Error loading data: {e}")
     st.stop()
+
+empty_columns = data.columns[data.isna().all()].tolist()
+if empty_columns:
+    st.error(f"Error loading data for the tickers: {', '.join(empty_columns)}.")
+    st.stop()
+
+
 
 # If a ticker column is entirely NaN, show an error and stop (same behavior as before)
 empty_columns = data.columns[data.isna().all()].tolist()
@@ -284,23 +326,52 @@ with bottom_left_cell:
     )
     cols_inner[1].caption(f"Base: ${worst_base_price:.2f} | Vol: {worst_volatility:.1f}%")
 
+
 # Plot normalized prices
 with right_cell:
-    chart_data = (
-        normalized.reset_index()
-        .melt(id_vars=["Date"], var_name="Stock", value_name="Normalized price")
+    top_cols = st.columns([4, 1])
+
+    with top_cols[1]:
+        view_type = st.selectbox(
+            "View",
+            ["Normalized", "Original"],
+            label_visibility="collapsed"
+        )
+
+    # Choose data based on user selection
+    plot_data = normalized if view_type == "Normalized" else data
+
+    # Dynamic label for chart
+    value_label = (
+        "Normalized price"
+        if view_type == "Normalized"
+        else "Close price"
     )
+
+    # Prepare chart data
+    chart_data = (
+        plot_data.reset_index()
+        .melt(
+            id_vars=["Date"],
+            var_name="Stock",
+            value_name=value_label
+        )
+    )
+
+    # Plot chart
     st.altair_chart(
         alt.Chart(chart_data)
         .mark_line()
         .encode(
-            alt.X("Date:T"),
-            alt.Y("Normalized price:Q").scale(zero=False),
+            alt.X("Date:T", title="Date"),
+            alt.Y(f"{value_label}:Q").scale(zero=False),
             alt.Color("Stock:N"),
+            tooltip=["Date:T", "Stock:N", f"{value_label}:Q"]
         )
         .properties(height=400),
         use_container_width=True,
     )
+
 
 ""  # spacer
 ""
@@ -311,6 +382,7 @@ with right_cell:
 
 Key metrics for each stock over the selected period.
 """
+
 
 perf_cols = st.columns(3)
 
@@ -378,14 +450,11 @@ with perf_cols[2]:
     )
 
 
-# Stock Recommendations Section
 """
 ## Stock Recommendations
 
 Based on risk-adjusted returns (Sharpe Ratio) - higher is better for balanced growth.
 """
-
-# Calculate Sharpe Ratios for all stocks
 sharpe_data = []
 for ticker in tickers:
     if ticker not in normalized.columns:
@@ -446,6 +515,7 @@ if not sharpe_df.empty:
     display_df["Sharpe Ratio"] = display_df["Sharpe Ratio"].apply(lambda x: f"{x:.2f}")
     st.dataframe(display_df[["Stock", "Return %", "Volatility %", "Sharpe Ratio", "Risk Level"]], 
                  use_container_width=True, hide_index=True)
+
 
 
 # Plot individual stock vs peer average
